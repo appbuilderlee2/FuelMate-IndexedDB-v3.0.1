@@ -1,5 +1,5 @@
 /* FuelMate Service Worker - app-shell cache for offline install */
-const CACHE_NAME = 'fuelmate-cache-v49';
+const CACHE_NAME = 'fuelmate-cache-v50';
 
 function urlFor(path) {
   return new URL(path, self.registration.scope).toString();
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   urlFor('src/core/native-notifications.js'),
   urlFor('src/core/calculations.js'),
   urlFor('src/core/invoice-ai.js'),
+  urlFor('src/core/sync.js'),
   urlFor('src/translations.js'),
   urlFor('src/store.js'),
   urlFor('src/utils.js'),
