@@ -163,6 +163,13 @@ document.getElementById('confirm_import_btn').onclick = async () => {
                 }
             },
 
+            async toggleBackendAutoBackup(element) {
+                const previous = store.data.settings.backendAutoBackup !== false;
+                store.data.settings.backendAutoBackup = Boolean(element.checked);
+                try { await store.saveData(); this.render(); }
+                catch (error) { store.data.settings.backendAutoBackup = previous; element.checked = previous; throw error; }
+            },
+
             toggleBackendTokenVisibility() {
                 const input = document.getElementById('backend_token');
                 if (!input) return;

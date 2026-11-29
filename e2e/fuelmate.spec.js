@@ -788,3 +788,40 @@ test('same-day fuel cards remain newest-mileage-first after reload', async ({ pa
   }
   expect(errors).toEqual([]);
 });
+
+test('saving a fuel log auto-backs up to the backend when enabled', async ({ page }) => {
+  await openFreshApp(page);
+  await createVehicle(page);
+  let backupPosts = 0;
+  await page.route('**/api/v1/backup', async (route) => {
+    if (route.request().method() === 'POST') {
+      backupPosts += 1;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ receivedAt: new Date().toISOString(), id: 'auto-1', vehiclesCount: 1, logsCount: 1 }) });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('fuelmate_backend_url', 'https://backend.example.test');
+    localStorage.setItem('fuelmate_backend_token', 'e2e-test-token');
+  });
+  await page.reload();
+  await expect(page.getByTestId('modal-overlay')).toBeHidden();
+  await page.evaluate(async () => {
+    const vid = store.data.settings.activeVehicleId;
+    await store.addLog({ id: 'e2e-auto-fuel', vehicleId: vid, type: 'fuel', date: FuelMateCore.localDateKey(), odometer: 1100, liters: 20, cost: 40 });
+    ui.render();
+  });
+  await expect.poll(() => backupPosts, { timeout: 10000 }).toBe(1);
+  await page.getByTestId('nav-settings').click();
+  await expect(page.getByTestId('backend-auto-backup-toggle')).toBeChecked();
+  await page.getByTestId('backend-auto-backup-toggle').uncheck();
+  await expect(page.getByTestId('backend-auto-backup-toggle')).not.toBeChecked();
+  await page.evaluate(async () => {
+    const vid = store.data.settings.activeVehicleId;
+    await store.addLog({ id: 'e2e-auto-fuel-2', vehicleId: vid, type: 'fuel', date: FuelMateCore.localDateKey(), odometer: 1200, liters: 10, cost: 20 });
+    ui.render();
+  });
+  await page.waitForTimeout(1500);
+  expect(backupPosts).toBe(1);
+});
