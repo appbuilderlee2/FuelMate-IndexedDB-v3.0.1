@@ -1,6 +1,8 @@
-# FuelMate backend v1 — Cloady
+# FuelMate backend v1.1.0 — Cloady (shared, multi-app)
 
-Single-user JSON backup vault for FuelMate. Zero dependencies, Node stdlib only.
+Shared JSON backup vault for FuelMate and other apps. Zero dependencies,
+Node stdlib only. Each app gets its own room, so apps never see each
+other's backups.
 
 ## What it is
 
@@ -10,20 +12,70 @@ those exact files, versioned, behind a Bearer token. It does not do per-record
 sync — v1 is whole-document, last-write-wins, same as the app's own
 overwrite import.
 
-Validation reuses FuelMate's own `validateImportPayload` (copied from
-`src/core/calculations.js`) and `isSafeId` (`src/core/security.js`), so the
-server and the app agree on what a valid backup is. Payloads containing
-`settings.aiApiKey` are rejected, never stored.
+Other apps (e.g. SmartFinance-Max) store their own JSON export the same way,
+in their own room, with a generic validation instead of FuelMate's.
+
+Validation for `fuelmate` reuses FuelMate's own `validateImportPayload`
+(copied from `src/core/calculations.js`) and `isSafeId`
+(`src/core/security.js`), so the server and the app agree on what a valid
+backup is. Payloads containing `settings.aiApiKey` are rejected, never stored.
+
+## Rooms and the `app` parameter
+
+Every backup endpoint takes `?app=<name>`:
+
+- `POST /api/v1/backup?app=smartfinance-max`
+- `GET /api/v1/backups?app=smartfinance-max`
+- `GET /api/v1/backup/latest?app=smartfinance-max`
+- `GET /api/v1/backup/:id?app=smartfinance-max`
+
+No `app` parameter means `app=fuelmate`, so old FuelMate calls keep working
+unchanged. App names must match `[a-z0-9-_]{1,64}` (lowercase, digits, `-`,
+`_`); anything else returns `400 invalid_app`. Names are whitelisted before
+they are ever joined into a path, so `?app=../evil` cannot escape the
+backups directory.
 
 ## Endpoints
 
 - `GET /` — minimal service info, no auth (`{ ok, service, version }` only)
-- `GET /api/v1/health` — Bearer auth, `{ ok, backups, latest }` (v1.0.1: locked,
-  it used to be public in v1.0.0)
-- `POST /api/v1/backup` — Bearer auth, body = FuelMate JSON export, max 10 MB
-- `GET /api/v1/backups` — Bearer auth, version list (counts only, no full data)
-- `GET /api/v1/backup/latest` — Bearer auth, latest full JSON
-- `GET /api/v1/backup/:id` — Bearer auth, one version
+- `GET /api/v1/health` — Bearer auth, `{ ok, service, version, time, dataDir,
+  apps: { fuelmate: { backups, latest }, "smartfinance-max": { ... } },
+  backups, latest }`. `backups` is the total across apps; `latest` is
+  fuelmate's latest entry, kept for v1.0.x compatibility.
+- `POST /api/v1/backup` — Bearer auth, body = app JSON export, max 10 MB
+- `GET /api/v1/backups` — Bearer auth, version list for that app only
+  (counts only, no full data); each entry carries an `app` field
+- `GET /api/v1/backup/latest` — Bearer auth, latest full JSON for that app
+- `GET /api/v1/backup/:id` — Bearer auth, one version from that app only
+  (an id from another app returns 404)
+
+## Validation
+
+- `fuelmate`: FuelMate's own `validateImportPayload` (vehicles/logs/settings
+  shape, rejects `settings.aiApiKey`). Summary in the manifest keeps the
+  v1 fields: `vehiclesCount`, `logsCount`, `typeCounts`, `settings`.
+- Other apps (generic check): body must be a JSON object (not an array or
+  null), max 10 MB, and no key anywhere in the tree may contain `apikey`,
+  `token`, `password` or `secret` (case-insensitive). Failures return
+  `400 invalid_backup`. The generic summary is `{ topLevelKeys, sizeBytes }`
+  — it never assumes `vehicles`/`logs` exist.
+
+## Storage and migration
+
+Backups live in `<DATA_DIR>/backups/<app>/` as `<timestamp>-<sha8>.json`,
+plus `latest.json` and `manifest.json` per app. The volume survives restarts,
+redeploys and stops; only deleting the app removes it. Each app keeps its
+last 30 versions; older ones are pruned from that app only. Files written
+anywhere else in the container are ephemeral — do not rely on them.
+
+Migration from v1.0.x: on first start, if `backups/fuelmate/` does not exist
+yet but legacy flat files (`manifest.json`, `latest.json`, `<id>.json`) are
+still directly under `backups/`, the server moves them unchanged into
+`backups/fuelmate/`. If `backups/fuelmate/` already exists, nothing is moved.
+
+Free-tier note: free-tier apps get no automatic nightly snapshot (docs:
+Backups tab), so keep a local copy of any backup that matters — the app's
+own JSON export is that copy.
 
 ## Deploy on Cloady (free workspace `workspace-smbh8e`, region `usw1`)
 
@@ -39,38 +91,27 @@ server and the app agree on what a valid backup is. Payloads containing
 4. Deploy. The app answers on `https://<app>-<code>-workspace-smbh8e.cloady.io`
    with HTTPS. Check `GET /api/v1/health` first (no auth needed).
 
-## Storage
-
-Backups live in `<DATA_DIR>/backups/` as `<timestamp>-<sha8>.json`, plus
-`latest.json` and `manifest.json`. The volume survives restarts, redeploys
-and stops; only deleting the app removes it. The last 30 versions are kept,
-older ones are pruned. Files written anywhere else in the container are
-ephemeral — do not rely on them.
-
-Free-tier note: free-tier apps get no automatic nightly snapshot (docs:
-Backups tab), so keep a local copy of any backup that matters — the app's
-own JSON export is that copy.
-
 ## Test (local)
 
 ```sh
-export FUELMATE_TOKEN="$(cat ../.fuelmate-token)"
-export DATA_DIR="$PWD/.test-data" PORT=3030
+export FUELMATE_TOKEN="test-token-...-at-least-32-chars"
+export DATA_DIR="$PWD/.test-data" PORT=3031
 node server.js &
-curl -s localhost:3030/api/v1/health
-curl -s -X POST localhost:3030/api/v1/backup \
+curl -s localhost:3031/api/v1/health -H "Authorization: Bearer $FUELMATE_TOKEN"
+curl -s -X POST 'localhost:3031/api/v1/backup?app=smartfinance-max' \
   -H "Authorization: Bearer $FUELMATE_TOKEN" \
   -H 'Content-Type: application/json' \
-  --data-binary @/tmp/fuelmate-test/sample.json
-curl -s localhost:3030/api/v1/backup/latest \
+  --data-binary @/tmp/sfm-test/sample.json
+curl -s 'localhost:3031/api/v1/backup/latest?app=smartfinance-max' \
   -H "Authorization: Bearer $FUELMATE_TOKEN"
 ```
 
-## Limits (v1, by design)
+## Limits (v1.1.0, by design)
 
-- One user, one token. No accounts, no per-record merge.
-- Whole-document last-write-wins. The app already auto-downloads a
-  `fuelmate_autobackup` before an overwrite import — keep that behaviour.
+- One user, one token shared by all apps. No accounts, no per-record merge.
+- Whole-document last-write-wins per app. The FuelMate app already
+  auto-downloads a `fuelmate_autobackup` before an overwrite import — keep
+  that behaviour.
 - Rate limit 120 req/min per IP, in memory.
-- CORS is open (`*`) because the FuelMate frontend is on GitHub Pages and
+- CORS is open (`*`) because the frontends are on GitHub Pages and
   auth is a Bearer header, not a cookie. Do not put the token in a URL.
