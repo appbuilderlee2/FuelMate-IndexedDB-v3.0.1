@@ -8,6 +8,7 @@ const runtimeFiles = [
   'core/version.js',
   'core/calculations.js',
   'core/invoice-ai.js',
+  'core/sync.js',
   'translations.js',
   'store.js',
   'utils.js',
