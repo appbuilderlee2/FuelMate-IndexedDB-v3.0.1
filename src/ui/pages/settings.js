@@ -8,6 +8,7 @@ renderSettings(vehicle) {
                         ? `上次${backendLastSync.direction === 'restore' ? '還原' : '備份'}：${new Date(backendLastSync.at).toLocaleString('zh-HK')}（${backendLastSync.vehicles} 部車 / ${backendLastSync.logs} 筆記錄）`
                         : `Last ${backendLastSync.direction === 'restore' ? 'restore' : 'backup'}: ${new Date(backendLastSync.at).toLocaleString()} (${backendLastSync.vehicles} vehicles / ${backendLastSync.logs} logs)`)
                     : (settings.language === 'zh' ? '尚未同步到後端' : 'Not synced to the backend yet');
+                const backendAutoError = settings.backendAutoBackup !== false ? FuelMateBackendSync.getAutoBackupError() : '';
                 const aiProviders = [
                     ['openai', 'OpenAI'], ['gemini', 'Google AI Studio'], ['groq', 'Groq'],
                     ['deepseek', 'DeepSeek'], ['openrouter', 'OpenRouter'], ['nvidia', 'NVIDIA'],
@@ -237,6 +238,11 @@ renderSettings(vehicle) {
                                     <div class="text-[11px] theme-text-sub mt-1">${settings.language === 'zh' ? 'Token 只儲存在此瀏覽器，不會加入備份，亦不會傳送到其他地方。' : 'The token is stored only in this browser. It is never included in a backup.'}</div>
                                 </div>
                                 <div id="backend_sync_status" class="text-xs theme-text-sub" aria-live="polite">${backendLastSyncText}</div>
+                                ${backendAutoError ? `<div class="text-xs text-red-600">${settings.language === 'zh' ? '自動備份失敗，請檢查網絡連接或 Token，再手動按「備份到後端」。' : 'Auto-backup failed. Check your connection or token, then back up manually.'}</div>` : ''}
+                                <label class="flex items-center justify-between gap-4 py-1">
+                                    <span class="text-xs theme-text-sub">${settings.language === 'zh' ? '加完記錄自動備份' : 'Auto-back up after saving a record'}</span>
+                                    <input data-testid="backend-auto-backup-toggle" type="checkbox" role="switch" ${settings.backendAutoBackup !== false ? 'checked' : ''} data-change-action="ui" data-ui-method="toggleBackendAutoBackup" data-ui-pass-element="true">
+                                </label>
                                 <div class="grid grid-cols-2 gap-3">
                                     <button data-testid="save-backend-settings" data-action="ui" data-ui-method="saveBackendSettings" class="py-3 rounded-xl bg-blue-600 text-white text-sm font-bold">${settings.language === 'zh' ? '儲存設定' : 'Save settings'}</button>
                                     <button data-testid="test-backend-connection" data-action="ui" data-ui-method="testBackendConnection" class="py-3 rounded-xl bg-blue-50 text-blue-700 text-sm font-bold border border-blue-100">${settings.language === 'zh' ? '測試連接' : 'Test connection'}</button>

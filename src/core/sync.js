@@ -47,6 +47,65 @@ const FuelMateBackendSync = (() => {
     try { localStorage.setItem(LAST_SYNC_KEY, JSON.stringify(info)); } catch (_) {}
   }
 
+  // Auto-backup after a record is saved: the store's log mutations are
+  // wrapped once (see installAutoBackup) so every save path — fuel,
+  // parking, service, trips, invoice import — backs up the same way.
+  // Fire-and-forget: a backup must never block or break saving a record.
+  // No token / disabled / already up to date means do nothing, silently.
+  const AUTO_ERROR_KEY = 'fuelmate_backend_auto_backup_error';
+  let autoBackupInstalled = false;
+  let autoBackupInFlight = false;
+  let autoBackupQueued = false;
+
+  function isAutoBackupEnabled() {
+    try { return typeof store !== 'undefined' && store?.data?.settings?.backendAutoBackup !== false; }
+    catch (_) { return true; }
+  }
+  function getAutoBackupError() {
+    return read(AUTO_ERROR_KEY) || '';
+  }
+  function setAutoBackupError(message) {
+    try { localStorage.setItem(AUTO_ERROR_KEY, String(message || 'backend_error').slice(0, 240)); } catch (_) {}
+  }
+  function clearAutoBackupError() {
+    remove(AUTO_ERROR_KEY);
+  }
+
+  function triggerAutoBackup() {
+    if (!isAutoBackupEnabled() || !getToken()) return;
+    if (autoBackupInFlight) { autoBackupQueued = true; return; }
+    autoBackupInFlight = true;
+    backupToBackend().then(
+      () => { clearAutoBackupError(); },
+      (error) => { setAutoBackupError(error?.message || 'backend_error'); },
+    ).finally(() => {
+      autoBackupInFlight = false;
+      if (autoBackupQueued) { autoBackupQueued = false; triggerAutoBackup(); }
+    });
+  }
+
+  function installAutoBackup() {
+    if (autoBackupInstalled) return;
+    if (typeof store === 'undefined' || !store || typeof store.addLog !== 'function') return;
+    autoBackupInstalled = true;
+    for (const method of ['addLog', 'updateLog', 'deleteLog']) {
+      if (typeof store[method] !== 'function') continue;
+      const original = store[method];
+      store[method] = async function (...args) {
+        const result = await original.apply(this, args);
+        triggerAutoBackup();
+        return result;
+      };
+    }
+  }
+
+  // The store is defined in a later script, so install once the page is
+  // parsed rather than at load time.
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installAutoBackup);
+    else installAutoBackup();
+  }
+
   function normalizeUrl(value) {
     const clean = String(value || '').trim().replace(/\/+$/, '');
     if (!clean) return DEFAULT_URL;
@@ -142,5 +201,6 @@ const FuelMateBackendSync = (() => {
     getLastSync, setLastSync,
     normalizeUrl, buildBackupPayload,
     backupToBackend, listBackups, restoreFromBackend, testConnection,
+    isAutoBackupEnabled, triggerAutoBackup, installAutoBackup, getAutoBackupError,
   });
 })();
