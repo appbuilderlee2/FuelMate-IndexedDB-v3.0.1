@@ -9,6 +9,7 @@ renderSettings(vehicle) {
                         : `Last ${backendLastSync.direction === 'restore' ? 'restore' : 'backup'}: ${new Date(backendLastSync.at).toLocaleString()} (${backendLastSync.vehicles} vehicles / ${backendLastSync.logs} logs)`)
                     : (settings.language === 'zh' ? '尚未同步到後端' : 'Not synced to the backend yet');
                 const backendAutoError = settings.backendAutoBackup !== false ? FuelMateBackendSync.getAutoBackupError() : '';
+                const backendConflict = FuelMateBackendSync.getConflict ? FuelMateBackendSync.getConflict() : null;
                 const aiProviders = [
                     ['openai', 'OpenAI'], ['gemini', 'Google AI Studio'], ['groq', 'Groq'],
                     ['deepseek', 'DeepSeek'], ['openrouter', 'OpenRouter'], ['nvidia', 'NVIDIA'],
@@ -224,7 +225,7 @@ renderSettings(vehicle) {
                             <div class="flex items-start justify-between gap-4">
                                 <div>
                                     <div class="text-sm font-black theme-text-heading flex items-center gap-2"><span class="material-icons text-teal-600">cloud_sync</span>${settings.language === 'zh' ? '後端同步' : 'Backend sync'}</div>
-                                    <div class="text-xs theme-text-sub mt-1">${settings.language === 'zh' ? '把備份傳送到你自己的後端伺服器，換裝置時再由後端還原。' : 'Send backups to your own backend server and restore them on another device.'}</div>
+                                    <div class="text-xs theme-text-sub mt-1">${settings.language === 'zh' ? '自動雙向同步：開 App 時攞後端最新記錄，入完記錄自動備份；兩邊都有改動時會停低問你，唔會覆蓋。' : 'Automatic two-way sync: opening the app pulls the latest backend records, saving a record backs up. If both sides changed, it stops and asks instead of overwriting.'}</div>
                                 </div>
                             </div>
                             <div class="space-y-3 mt-4 pt-4 border-t theme-border">
@@ -238,7 +239,8 @@ renderSettings(vehicle) {
                                     <div class="text-[11px] theme-text-sub mt-1">${settings.language === 'zh' ? 'Token 只儲存在此瀏覽器，不會加入備份，亦不會傳送到其他地方。' : 'The token is stored only in this browser. It is never included in a backup.'}</div>
                                 </div>
                                 <div id="backend_sync_status" class="text-xs theme-text-sub" aria-live="polite">${backendLastSyncText}</div>
-                                ${backendAutoError ? `<div class="text-xs text-red-600">${settings.language === 'zh' ? '自動備份失敗，請檢查網絡連接或 Token，再手動按「備份到後端」。' : 'Auto-backup failed. Check your connection or token, then back up manually.'}</div>` : ''}
+                                ${backendConflict ? `<div data-testid="backend-sync-conflict" class="text-xs text-red-600 font-bold">${settings.language === 'zh' ? '同步衝突：本機同後端都有新改動，未覆蓋任何一邊。請喺畫面下方橫額揀用邊個版本。' : 'Sync conflict: both this device and the backend changed. Nothing was overwritten — choose a version in the banner.'}</div>` : ''}
+                                ${backendAutoError && !backendConflict ? `<div class="text-xs text-red-600">${settings.language === 'zh' ? '自動同步失敗，請檢查網絡連接或 Token，再手動按「備份到後端」。' : 'Auto-sync failed. Check your connection or token, then back up manually.'}</div>` : ''}
                                 <label class="flex items-center justify-between gap-4 py-1">
                                     <span class="text-xs theme-text-sub">${settings.language === 'zh' ? '加完記錄自動備份' : 'Auto-back up after saving a record'}</span>
                                     <input data-testid="backend-auto-backup-toggle" type="checkbox" role="switch" ${settings.backendAutoBackup !== false ? 'checked' : ''} data-change-action="ui" data-ui-method="toggleBackendAutoBackup" data-ui-pass-element="true">

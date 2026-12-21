@@ -137,6 +137,7 @@ document.getElementById('confirm_import_btn').onclick = async () => {
                     backend_unreachable: ['Could not reach the backend. Check the URL and connection.', '未能連接後端，請檢查網址同網絡。'],
                     backend_error: ['The backend returned an error.', '後端傳回錯誤。'],
                     storage_unavailable: ['This browser could not save the token.', '瀏覽器未能儲存 Token。'],
+                    sync_conflict: ['Sync conflict: both this device and the backend changed. Nothing was overwritten — choose a version in the banner.', '同步衝突：本機同後端都有新改動，未覆蓋任何一邊，請喺提示橫額揀用邊個版本。'],
                 };
                 const pair = messages[error?.message] || messages.backend_error;
                 const base = this._backendText(pair[0], pair[1]);
@@ -158,6 +159,12 @@ document.getElementById('confirm_import_btn').onclick = async () => {
                     FuelMateBackendSync.setUrl(normalized);
                     if (token) FuelMateBackendSync.setToken(token);
                     this.render();
+                    // With a token saved, sync straight away: a fresh copy
+                    // (e.g. inside the Space) pulls the backend records,
+                    // a clean copy picks up newer backend changes.
+                    FuelMateBackendSync.syncOnOpen({ force: true })
+                        .then(() => this.render())
+                        .catch(() => {});
                 } catch (error) {
                     alert(this._backendError(error));
                 }

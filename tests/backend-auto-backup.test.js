@@ -56,11 +56,13 @@ test('auto-backup posts a backup after addLog when a token is set', async () => 
   const { sync, context, fetchCalls, storage } = loadSync({ token: 'test-token' });
   await context.store.addLog({ id: 'l2' });
   await tick();
-  assert.equal(fetchCalls.length, 1);
-  assert.equal(fetchCalls[0].url, 'https://backend.example.test/api/v1/backup');
-  assert.equal(fetchCalls[0].options.method, 'POST');
-  assert.equal(fetchCalls[0].options.headers.Authorization, 'Bearer test-token');
-  const payload = JSON.parse(fetchCalls[0].options.body);
+  // Two-way sync checks the backend version before pushing.
+  assert.equal(fetchCalls.length, 2);
+  assert.equal(fetchCalls[0].url, 'https://backend.example.test/api/v1/backups');
+  assert.equal(fetchCalls[1].url, 'https://backend.example.test/api/v1/backup');
+  assert.equal(fetchCalls[1].options.method, 'POST');
+  assert.equal(fetchCalls[1].options.headers.Authorization, 'Bearer test-token');
+  const payload = JSON.parse(fetchCalls[1].options.body);
   assert.equal(payload.logs[0].id, 'l1');
   assert.ok(storage.has('fuelmate_backend_last_sync'));
   assert.equal(sync.getAutoBackupError(), '');
@@ -78,7 +80,7 @@ test('updateLog and deleteLog also trigger auto-backup', async () => {
   await context.store.updateLog({ id: 'l1' });
   await context.store.deleteLog('l1');
   await tick();
-  assert.equal(fetchCalls.length, 2);
+  assert.equal(fetchCalls.filter(c => c.options.method === 'POST').length, 2);
 });
 
 test('a failed auto-backup records an error and the next success clears it', async () => {
@@ -96,7 +98,8 @@ test('a failed auto-backup records an error and the next success clears it', asy
   failNext = false;
   await context.store.addLog({ id: 'l3' });
   await tick();
-  assert.equal(fetchCalls.length, 2);
+  // Failed version check, then a successful check + push.
+  assert.equal(fetchCalls.length, 3);
   assert.equal(sync.getAutoBackupError(), '');
 });
 
