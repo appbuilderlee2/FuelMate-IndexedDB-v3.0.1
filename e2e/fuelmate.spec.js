@@ -793,6 +793,14 @@ test('saving a fuel log auto-backs up to the backend when enabled', async ({ pag
   await openFreshApp(page);
   await createVehicle(page);
   let backupPosts = 0;
+  // Two-way sync checks the backend version list before pushing, and on
+  // open; mock those reads as an empty backend.
+  await page.route('**/api/v1/backups', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, backups: backupPosts ? [{ id: 'auto-1', vehiclesCount: 1, logsCount: 1 }] : [] }) });
+  });
+  await page.route('**/api/v1/backup/latest', async (route) => {
+    await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'no_backup_yet' }) });
+  });
   await page.route('**/api/v1/backup', async (route) => {
     if (route.request().method() === 'POST') {
       backupPosts += 1;
