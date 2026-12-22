@@ -511,6 +511,11 @@ const FuelMateBackendSync = (() => {
       try {
         const latest = await latestBackupMeta();
         if (!latest) return { status: 'no-backend' };
+        // Placeholder-only copy: nothing real to protect, whatever base or
+        // last-sync markers an earlier attempt left behind.
+        if (isLocalSeedOnly() && (latest.logsCount > 0 || latest.vehiclesCount > 0)) {
+          return await autoRestore(latest, null);
+        }
         const base = getBase();
         if (base) {
           if (latest.id === base.id) {
@@ -523,7 +528,7 @@ const FuelMateBackendSync = (() => {
           return { status: 'conflict' };
         }
         // No tracked base: first run after upgrade, or a fresh device.
-        if (isLocalEmpty() || (isLocalSeedOnly() && !getLastSync())) return await autoRestore(latest, null);
+        if (isLocalEmpty()) return await autoRestore(latest, null);
         const remote = await request('/api/v1/backup/latest');
         const remoteHash = fingerprintData(remote);
         const localHash = localFingerprint();

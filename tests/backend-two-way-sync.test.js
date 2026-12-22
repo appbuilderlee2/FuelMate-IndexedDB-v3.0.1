@@ -218,7 +218,7 @@ test('(g) base survives a reload; SW cache bumped and sync.js precached', async 
   assert.equal(result.status, 'up-to-date');
 
   const sw = await fs.readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /fuelmate-cache-v54/);
+  assert.match(sw, /fuelmate-cache-v55/);
   assert.match(sw, /src\/core\/sync\.js/);
   assert.match(sw, /cache miss|network/i); // v51 network fallback kept (comment/behaviour below)
   assert.match(sw, /fetch\(key, \{ cache: 'no-store' \}\)/);
@@ -235,6 +235,20 @@ test('(h) never-synced placeholder-only copy auto-restores instead of conflictin
   backend.pushExternal(makeData(['l1', 'l2']));
   const seed = { vehicles: [{ id: 'seed', make: '1', model: '1', year: '2026', currentOdometer: 1 }], logs: [], settings: { language: 'zh' } };
   const { sync, store } = loadSync({ data: seed, backend });
+  const result = await sync.syncOnOpen({ force: true });
+  assert.equal(result.status, 'restored');
+  assert.deepEqual(logIds(store), ['l1', 'l2']);
+});
+
+test('(i) placeholder-only copy auto-restores even with stale base/last-sync markers', async () => {
+  const backend = makeBackend();
+  backend.pushExternal(makeData(['l1', 'l2']));
+  const seed = { vehicles: [{ id: 'seed', make: '1', model: '1', year: '2026', currentOdometer: 1 }], logs: [], settings: { language: 'zh' } };
+  const storage = new Map([
+    ['fuelmate_backend_sync_base', JSON.stringify({ id: 'backup-1', hash: 'stale' })],
+    ['fuelmate_backend_last_sync', JSON.stringify({ id: 'backup-1', direction: 'restore' })],
+  ]);
+  const { sync, store } = loadSync({ data: seed, backend, storage });
   const result = await sync.syncOnOpen({ force: true });
   assert.equal(result.status, 'restored');
   assert.deepEqual(logIds(store), ['l1', 'l2']);
