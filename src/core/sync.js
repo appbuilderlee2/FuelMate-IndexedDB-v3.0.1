@@ -314,6 +314,16 @@ const FuelMateBackendSync = (() => {
 
   function installAutoBackup() {
     adoptFragmentCredentials();
+    // Embedded in the Muse Space iframe, env(safe-area-inset-bottom)
+    // reflects the host app's bottom bar and lifts the floating nav
+    // mid-page. Inside an iframe the host already keeps us clear of it.
+    try {
+      if (typeof window !== 'undefined' && window.top !== window.self
+          && typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.style.setProperty('--safe-bottom', '10px');
+        document.documentElement.style.setProperty('--safe-top', '0px');
+      }
+    } catch (_) {}
     if (autoBackupInstalled) return;
     if (typeof store === 'undefined' || !store || typeof store.addLog !== 'function') return;
     autoBackupInstalled = true;
