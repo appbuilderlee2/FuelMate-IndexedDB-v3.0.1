@@ -9,8 +9,16 @@
 - 自動備份：加、改、刪任何記錄之後，App 會即刻將成份備份推上後端（fire-and-forget，唔會阻住儲存；失敗唔彈窗，設定頁會顯示紅字提示）。設定頁「後端同步」有開關，預設開。
 - 衝突保護：推備份之前會核對後端版本。如果後端已經俾另一邊改過（例如 Muse 幫手入咗記錄），就唔會覆蓋，畫面下方會出橫額俾你揀「用後端版本」定「保留本機」；揀之前兩邊資料都唔會郁。外觀、語言等裝置設定唔計入衝突，亦唔會俾同步改走。
 - 手動還原仍然會先顯示匯入摘要，確認後先下載安全備份，再成份覆蓋本地資料。手動備份／還原：設定頁「備份到後端」／「由後端還原」；「測試連接」檢查後端狀態。
-- 後端喺 `backend/`（Node 22 零依賴，跑喺 Cloady），所有接口都要 Bearer Token；Token 只存喺瀏覽器 localStorage，唔會寫入 JSON 備份，亦唔會跟備份上傳。
+- 主後端係 Cloudflare Workers + D1（免費，https://fuelmate-backend.alphaleebackup.workers.dev）；`backend/` 嘅 Node 版跑喺 Cloady 做後備（push 自動部署已關閉，避免前端更新連累後端重部署）。所有接口都要 Bearer Token；Token 只存喺瀏覽器 localStorage，唔會寫入 JSON 備份，亦唔會跟備份上傳。
 - 設定方法：設定頁「後端同步」填後端網址（已預填）＋ Token（去 Cloady 後台 fuelmate-backend → Settings → Environment variables 睇 `FUELMATE_TOKEN`），撳「儲存設定」。
+
+## 2026-12-22 總結
+
+- 後端：Cloady 免費容量不足令 fuelmate-backend 停機（503），改用 Cloudflare Workers + D1 做主後端（免費、無需信用卡），API 同舊後端一致、同一條 Token；Cloady 恢復後留做後備，自動部署已關。
+- 雙向同步：後端係唯一真身。主畫面 PWA 入記錄會自動備份上後端；Muse「FuelMate 監察」空間入面嵌入嘅 FuelMate 開嗰陣自動拉取最新，反之亦然（開 App／切返嚟／重新連線時同步，唔係即時直播）。兩邊同時改咗會彈橫額俾用戶揀，唔會靜靜覆蓋；吉副本唔會推上去蓋住真記錄。
+- 空間嵌入：iframe 儲存喺 Muse iPhone App 入面唔保留，所以空間將 Token 存喺自己資料庫（入一次，唔顯示返出嚟），每次開經網址 fragment 交俾嵌入版（fragment 唔會傳去伺服器，讀完即清除），嵌入版自動連接還原，唔使加車、唔使入設定。空間版面收窄到一條幼工具列，嵌入頁接近全頁，底部導航貼底。
+- 安全：Token 唔入程式碼、唔入備份、唔經聊天室傳送；備份自動剔走 Token 同 AI key；冇 Token 連唔到後端。Token 存咗一份喺空間入面，保護好 Muse 帳戶登入即可。
+- 影響：主畫面 PWA 版面同記錄不變，嵌入專用修正（safe-area、fragment 連接）只喺嵌入嗰陣生效；版本維持 4.8.0，離線 cache v57。
 
 ## v4.8.0 更新內容（目前版本）
 
