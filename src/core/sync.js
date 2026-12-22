@@ -293,7 +293,27 @@ const FuelMateBackendSync = (() => {
     });
   }
 
+  // The Muse Space embeds this app in an iframe whose storage may not
+  // persist between opens. The Space can hand over the backend URL/token
+  // in the URL fragment (never sent to any server); adopt them, then strip
+  // the fragment so the token does not linger in the address/history.
+  function adoptFragmentCredentials() {
+    try {
+      if (typeof location === 'undefined' || !location.hash) return;
+      const params = new URLSearchParams(location.hash.replace(/^#/, ''));
+      const token = params.get('fuelmate_token');
+      const backend = params.get('fuelmate_backend');
+      if (!token && !backend) return;
+      if (backend) setUrl(normalizeUrl(backend));
+      if (token) setToken(token);
+      if (typeof history !== 'undefined' && typeof history.replaceState === 'function') {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+    } catch (_) {}
+  }
+
   function installAutoBackup() {
+    adoptFragmentCredentials();
     if (autoBackupInstalled) return;
     if (typeof store === 'undefined' || !store || typeof store.addLog !== 'function') return;
     autoBackupInstalled = true;
@@ -476,7 +496,11 @@ const FuelMateBackendSync = (() => {
     conflictInfo = null;
     hideConflictNotice();
     clearAutoBackupError();
-    try { if (typeof ui !== 'undefined' && typeof ui.render === 'function') ui.render(); } catch (_) {}
+    try {
+      if (typeof ui !== 'undefined' && typeof ui.closeModal === 'function'
+          && store.data.vehicles?.length) ui.closeModal();
+      if (typeof ui !== 'undefined' && typeof ui.render === 'function') ui.render();
+    } catch (_) {}
   }
 
   async function autoRestore(latest, expectedHash) {
