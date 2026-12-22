@@ -111,12 +111,19 @@ const currentSummary = utils.summarizeImportData(store.data);
 
 document.getElementById('confirm_import_btn').onclick = async () => {
                     try {
-                        const backupName = await ui.downloadBackup('fuelmate_autobackup');
-                        if (!confirm(utils.t('confirm_import_backup_saved').replace('{name}', backupName))) return;
+                        // Backend restore skips the download-a-local-backup
+                        // step: the backend keeps the previous versions, and
+                        // downloads/native dialogs do not work inside the
+                        // Space iframe. The summary above is the confirmation.
+                        let backupName = null;
+                        if (!options.skipLocalBackup) {
+                            backupName = await ui.downloadBackup('fuelmate_autobackup');
+                            if (!confirm(utils.t('confirm_import_backup_saved').replace('{name}', backupName))) return;
+                        }
 
                         await store.importData(data, { overwrite: true });
                         try { await options.onImported?.(data); } catch (_) {}
-                        alert(`${utils.t('import_autobackup')} ${backupName}\n${utils.t('success_import')}`);
+                        if (backupName) alert(`${utils.t('import_autobackup')} ${backupName}\n${utils.t('success_import')}`);
                         location.reload();
                     } catch (err) {
                         console.error(err);
