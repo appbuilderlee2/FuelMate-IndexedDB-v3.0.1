@@ -134,6 +134,20 @@ const FuelMateBackendSync = (() => {
     } catch (_) { return false; }
   }
 
+  // A never-synced copy holding only the placeholder vehicle created on
+  // first open (make/model "1", no logs) has no real data to protect, so
+  // it may auto-restore from the backend instead of raising a conflict.
+  function isLocalSeedOnly() {
+    try {
+      const vehicles = store?.data?.vehicles;
+      if (!Array.isArray(vehicles) || vehicles.length !== 1) return false;
+      if (store.data.logs?.length) return false;
+      const v = vehicles[0] || {};
+      const placeholder = value => ['', '1'].includes(String(value ?? '').trim());
+      return placeholder(v.make) && placeholder(v.model);
+    } catch (_) { return false; }
+  }
+
   // ---- user-visible notices ---------------------------------------------
   // A fixed banner above the bottom navigation, so a conflict is seen on
   // whichever page is open — not buried in Settings.
@@ -509,7 +523,7 @@ const FuelMateBackendSync = (() => {
           return { status: 'conflict' };
         }
         // No tracked base: first run after upgrade, or a fresh device.
-        if (isLocalEmpty()) return await autoRestore(latest, null);
+        if (isLocalEmpty() || (isLocalSeedOnly() && !getLastSync())) return await autoRestore(latest, null);
         const remote = await request('/api/v1/backup/latest');
         const remoteHash = fingerprintData(remote);
         const localHash = localFingerprint();

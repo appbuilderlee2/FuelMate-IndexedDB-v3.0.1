@@ -218,7 +218,7 @@ test('(g) base survives a reload; SW cache bumped and sync.js precached', async 
   assert.equal(result.status, 'up-to-date');
 
   const sw = await fs.readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /fuelmate-cache-v53/);
+  assert.match(sw, /fuelmate-cache-v54/);
   assert.match(sw, /src\/core\/sync\.js/);
   assert.match(sw, /cache miss|network/i); // v51 network fallback kept (comment/behaviour below)
   assert.match(sw, /fetch\(key, \{ cache: 'no-store' \}\)/);
@@ -228,4 +228,14 @@ test('(g) base survives a reload; SW cache bumped and sync.js precached', async 
   const data = await fs.readFile(new URL('../src/ui/actions/data.js', import.meta.url), 'utf8');
   assert.match(data, /sync_conflict/);
   assert.match(data, /syncOnOpen\(\{ force: true \}\)/);
+});
+
+test('(h) never-synced placeholder-only copy auto-restores instead of conflicting', async () => {
+  const backend = makeBackend();
+  backend.pushExternal(makeData(['l1', 'l2']));
+  const seed = { vehicles: [{ id: 'seed', make: '1', model: '1', year: '2026', currentOdometer: 1 }], logs: [], settings: { language: 'zh' } };
+  const { sync, store } = loadSync({ data: seed, backend });
+  const result = await sync.syncOnOpen({ force: true });
+  assert.equal(result.status, 'restored');
+  assert.deepEqual(logIds(store), ['l1', 'l2']);
 });
