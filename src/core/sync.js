@@ -12,7 +12,7 @@
 // API keys (see src/core/invoice-ai.js). Backups are the app's own JSON
 // export, so the backend validates them with the same rules as import.
 const FuelMateBackendSync = (() => {
-  const DEFAULT_URL = 'https://fuelmate-backend-usosuecm-workspace-smbh8e.cloady.io';
+  const DEFAULT_URL = 'https://fuelmate-backend.alphaleebackup.workers.dev';
   const URL_KEY = 'fuelmate_backend_url';
   const TOKEN_KEY = 'fuelmate_backend_token';
   const LAST_SYNC_KEY = 'fuelmate_backend_last_sync';
@@ -188,6 +188,45 @@ const FuelMateBackendSync = (() => {
     el.appendChild(row);
     el.style.display = 'flex';
   }
+
+  // In-app confirmation. Native confirm()/alert() are silently suppressed
+  // inside the Muse Space iframe (WKWebView), which made the conflict
+  // buttons look dead there; only fall back to confirm() when there is no
+  // DOM to render into (tests).
+  function askInApp(message, confirmLabel, cancelLabel) {
+    if (typeof document === 'undefined' || !document.body
+        || typeof document.createElement !== 'function') {
+      return Promise.resolve(typeof confirm === 'function' ? !!confirm(message) : false);
+    }
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:20px;';
+      const box = document.createElement('div');
+      box.style.cssText = 'background:#fff;color:#0f172a;border-radius:16px;padding:18px;max-width:360px;width:100%;font-size:15px;font-weight:700;line-height:1.5;box-shadow:0 20px 40px rgba(15,23,42,.35);';
+      const text = document.createElement('div');
+      text.textContent = message;
+      box.appendChild(text);
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:10px;margin-top:16px;';
+      const done = value => { overlay.remove(); resolve(value); };
+      const makeButton = (label, primary, value) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = label;
+        button.style.cssText = primary
+          ? 'flex:1;background:#0f766e;color:#fff;border:0;border-radius:12px;padding:12px;font-size:15px;font-weight:800;'
+          : 'flex:1;background:#e2e8f0;color:#0f172a;border:0;border-radius:12px;padding:12px;font-size:15px;font-weight:800;';
+        button.addEventListener('click', () => done(value));
+        return button;
+      };
+      row.appendChild(makeButton(cancelLabel, false, false));
+      row.appendChild(makeButton(confirmLabel, true, true));
+      box.appendChild(row);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+    });
+  }
+
   function showSyncToast(message) {
     const el = bannerElement('fuelmate-sync-toast');
     if (!el) return;
@@ -503,9 +542,11 @@ const FuelMateBackendSync = (() => {
 
   async function resolveConflictUseBackend() {
     const zh = isZh();
-    if (typeof confirm === 'function'
-        && !confirm(zh ? '用後端版本覆蓋本機？本機未同步嘅改動會無咗。'
-                        : 'Replace this device with the backend version? Unsynced local changes will be lost.')) {
+    if (!await askInApp(
+        zh ? '用後端版本覆蓋本機？本機未同步嘅改動會無咗。'
+           : 'Replace this device with the backend version? Unsynced local changes will be lost.',
+        zh ? '用後端版本' : 'Use backend version',
+        zh ? '取消' : 'Cancel')) {
       return { status: 'cancelled' };
     }
     const latest = await latestBackupMeta();
@@ -518,9 +559,11 @@ const FuelMateBackendSync = (() => {
 
   async function resolveConflictKeepLocal() {
     const zh = isZh();
-    if (typeof confirm === 'function'
-        && !confirm(zh ? '保留本機版本，並覆蓋後端？後端嗰份改動會俾本機蓋住（舊版本仍保留喺後端）。'
-                        : 'Keep this device and overwrite the backend? The backend change will be superseded (older versions are kept).')) {
+    if (!await askInApp(
+        zh ? '保留本機版本，並覆蓋後端？後端嗰份改動會俾本機蓋住（舊版本仍保留喺後端）。'
+           : 'Keep this device and overwrite the backend? The backend change will be superseded (older versions are kept).',
+        zh ? '保留本機' : 'Keep this device',
+        zh ? '取消' : 'Cancel')) {
       return { status: 'cancelled' };
     }
     const result = await backupToBackend({ force: true });
@@ -532,6 +575,7 @@ const FuelMateBackendSync = (() => {
     const latest = await latestBackupMeta().catch(() => null);
     const data = await request('/api/v1/backup/latest');
     const shown = await ui.importPayload(data, 'backend-latest', JSON.stringify(data).length, {
+      skipLocalBackup: true,
       onImported: () => {
         setBase(latest?.id || null, localFingerprint());
         setLastSync({

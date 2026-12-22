@@ -218,7 +218,7 @@ test('(g) base survives a reload; SW cache bumped and sync.js precached', async 
   assert.equal(result.status, 'up-to-date');
 
   const sw = await fs.readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /fuelmate-cache-v52/);
+  assert.match(sw, /fuelmate-cache-v53/);
   assert.match(sw, /src\/core\/sync\.js/);
   assert.match(sw, /cache miss|network/i); // v51 network fallback kept (comment/behaviour below)
   assert.match(sw, /fetch\(key, \{ cache: 'no-store' \}\)/);
